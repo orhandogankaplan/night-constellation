@@ -55,12 +55,15 @@ jobs:
           pyinstaller --noconfirm --clean NightConstellation-scr.spec
 
       - name: Optional code signing (binaries)
-        if: ${{ secrets.CODESIGN_PFX != '' }}
         shell: pwsh
         env:
           CODESIGN_PFX: ${{ secrets.CODESIGN_PFX }}
           CODESIGN_PASSWORD: ${{ secrets.CODESIGN_PASSWORD }}
         run: |
+          if ([string]::IsNullOrWhiteSpace($env:CODESIGN_PFX)) {
+            Write-Host "CODESIGN_PFX not set; skipping binary code signing."
+            exit 0
+          }
           $pfxPath = "$env:RUNNER_TEMP\codesign.pfx"
           [IO.File]::WriteAllBytes($pfxPath, [Convert]::FromBase64String($env:CODESIGN_PFX))
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
@@ -87,11 +90,15 @@ jobs:
           & $iscc "/DAppVersion=$env:APP_VERSION" "installer\NightConstellation.iss"
 
       - name: Optional code signing (installer)
-        if: ${{ secrets.CODESIGN_PFX != '' }}
         shell: pwsh
         env:
+          CODESIGN_PFX: ${{ secrets.CODESIGN_PFX }}
           CODESIGN_PASSWORD: ${{ secrets.CODESIGN_PASSWORD }}
         run: |
+          if ([string]::IsNullOrWhiteSpace($env:CODESIGN_PFX)) {
+            Write-Host "CODESIGN_PFX not set; skipping installer code signing."
+            exit 0
+          }
           $pfxPath = "$env:RUNNER_TEMP\codesign.pfx"
           $signtool = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
           $passArgs = if ($env:CODESIGN_PASSWORD) { @("/p", $env:CODESIGN_PASSWORD) } else { @() }
