@@ -50,9 +50,11 @@ jobs:
           echo "APP_VERSION=$ver" >> $env:GITHUB_ENV
 
       - name: Build PyInstaller outputs
+        shell: pwsh
         run: |
           pyinstaller --noconfirm --clean NightConstellation.spec
           pyinstaller --noconfirm --clean NightConstellation-scr.spec
+          Move-Item -Force "dist\NightConstellation.exe" "dist\NightConstellation.scr"
 
       - name: Optional code signing (binaries)
         shell: pwsh
