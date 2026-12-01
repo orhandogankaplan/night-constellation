@@ -8,7 +8,9 @@
 </head>
 <body>
   <div id="ambient-backdrop" class="ambient-backdrop"></div>
+  <canvas id="gl-bg-canvas"></canvas>
   <canvas id="bg-canvas"></canvas>
+  <canvas id="fluid-canvas"></canvas>
   <canvas id="constellation-canvas"></canvas>
 
   <div class="edge-aura" id="edge-aura"></div>
@@ -17,6 +19,8 @@
     <div id="greeting-label" class="greeting-label">İyi geceler</div>
     <div id="date-label" class="date-label">Fri 13 Nov</div>
     <div id="time-label" class="time-label style-macbook">00:52</div>
+    <div id="sky-info-label" class="sky-info-label hidden"></div>
+    <div id="meteor-info-label" class="sky-info-label hidden"></div>
     <div class="clock-sub-pills">
       <div id="weather-badge" class="sub-pill hidden"></div>
       <button id="pomodoro-pill" class="sub-pill clickable hidden" title="Başlat/Duraklat (Çift tık: Sıfırla)">🍅 25:00</button>
@@ -90,60 +94,116 @@
 
   <section class="settings-panel hidden" id="settings-panel">
     <div class="settings-header">
-      <span>Night Constellation Ayarlar</span>
+      <span id="settings-title-text">Night Constellation Ayarlar</span>
       <button id="btn-close-settings" class="settings-close">✕</button>
     </div>
+    <div class="settings-tabs" id="settings-tabs">
+      <button class="tab-btn active" data-tab="appearance" id="tab-btn-appearance">Görünüm</button>
+      <button class="tab-btn" data-tab="performance" id="tab-btn-performance">Performans</button>
+      <button class="tab-btn" data-tab="location" id="tab-btn-location">Konum &amp; Hava</button>
+      <button class="tab-btn" data-tab="privacy" id="tab-btn-privacy">Gizlilik</button>
+      <button class="tab-btn" data-tab="about" id="tab-btn-about">Hakkında</button>
+    </div>
     <div id="stats-banner" class="stats-banner">Dinlenen: 0 şarkı · En çok: -</div>
-    <label class="setting-item">
-      <span>Saat Stili</span>
-      <select id="set-clock-style">
-        <option value="macbook">MacBook Kalın & Uzun</option>
-        <option value="serif">Klasik Serif</option>
-        <option value="neon">Dijital Neon</option>
-      </select>
-    </label>
-    <label class="setting-item">
-      <span>Saat Boyutu</span>
-      <input type="range" id="set-clock-size" min="54" max="124" step="2" value="88" />
-    </label>
-    <label class="setting-item">
-      <span>Tema</span>
-      <select id="set-theme">
-        <option value="adaptive">Otomatik (Albüm)</option>
-        <option value="champagne">Klasik Şampanya</option>
-        <option value="cyber_ice">Buz Mavisi</option>
-        <option value="crimson_night">Kızıl Gece</option>
-      </select>
-    </label>
-    <label class="setting-item">
-      <span>Parçacık Modu</span>
-      <select id="set-particle-mode">
-        <option value="stars">Yıldız Alanı</option>
-        <option value="snow">Yavaş Kar Yağışı</option>
-        <option value="matrix">Dijital Yağmur (Matrix)</option>
-      </select>
-    </label>
-    <label class="setting-item">
-      <span>Kenar Parlaklığı</span>
-      <input type="range" id="set-glow" min="0.2" max="1.6" step="0.1" value="1.0" />
-    </label>
-    <label class="setting-item">
-      <span>Kişisel Motto (Boş = Otomatik Selam)</span>
-      <input type="text" id="set-motto" placeholder="Örn: Odaklanma zamanı..." maxlength="48" />
-    </label>
-    <label class="setting-toggle"><input type="checkbox" id="set-vinyl" checked /><span>Plak (Vinyl) Dönüşü</span></label>
-    <label class="setting-toggle"><input type="checkbox" id="set-ambient" checked /><span>Albüm Ambient Arka Plan</span></label>
-    <label class="setting-toggle"><input type="checkbox" id="set-orbital" checked /><span>3D Yörünge Halkaları</span></label>
-    <label class="setting-toggle"><input type="checkbox" id="set-aurora" checked /><span>Aurora Kuzey Işıkları</span></label>
-    <label class="setting-toggle"><input type="checkbox" id="set-equalizer" checked /><span>Alt Cam Ekolayzır</span></label>
-    <label class="setting-toggle"><input type="checkbox" id="set-weather" checked /><span>Hava Durumu Rozeti</span></label>
-    <label class="setting-toggle"><input type="checkbox" id="set-pomodoro" /><span>Odak / Pomodoro (P)</span></label>
-    <label class="setting-toggle"><input type="checkbox" id="set-nebula" checked /><span>3D Galaksi (Nebula)</span></label>
-    <label class="setting-toggle"><input type="checkbox" id="set-magnetic" checked /><span>Manyetik Parçacık Fiziği</span></label>
-    <label class="setting-toggle"><input type="checkbox" id="set-hud" checked /><span>HUD Telemetri</span></label>
-    <label class="setting-toggle"><input type="checkbox" id="set-translate" checked /><span>Türkçe Söz Çevirisi</span></label>
-    <label class="setting-toggle"><input type="checkbox" id="set-amber" /><span>Gece Kehribar Göz Koruma</span></label>
-    <label class="setting-toggle"><input type="checkbox" id="set-eco" checked /><span>Auto-Eco (Tam Ekran Oyun Modu)</span></label>
+
+    <div class="tab-pane active" data-pane="appearance">
+      <label class="setting-item"><span id="lbl-language">Dil</span>
+        <select id="set-locale">
+          <option value="tr-TR">Türkçe (tr-TR)</option>
+          <option value="en-US">English (en-US)</option>
+        </select>
+      </label>
+      <label class="setting-item"><span id="lbl-clock-style">Saat Stili</span>
+        <select id="set-clock-style">
+          <option value="macbook">MacBook Kalın &amp; Uzun</option>
+          <option value="serif">Klasik Serif</option>
+          <option value="neon">Dijital Neon</option>
+        </select>
+      </label>
+      <label class="setting-item"><span id="lbl-clock-size">Saat Boyutu</span><input type="range" id="set-clock-size" min="54" max="124" step="2" value="88" /></label>
+      <label class="setting-item"><span id="lbl-theme">Tema</span>
+        <select id="set-theme"><option value="adaptive">Otomatik (Albüm)</option></select>
+      </label>
+      <label class="setting-item"><span id="lbl-particle-mode">Parçacık Modu</span>
+        <select id="set-particle-mode">
+          <option value="stars">Yıldız Alanı</option>
+          <option value="snow">Yavaş Kar Yağışı</option>
+          <option value="matrix">Dijital Yağmur (Matrix)</option>
+        </select>
+      </label>
+      <label class="setting-item"><span id="lbl-glow">Kenar Parlaklığı</span><input type="range" id="set-glow" min="0.2" max="1.6" step="0.1" value="1.0" /></label>
+      <label class="setting-item"><span id="lbl-motto">Kişisel Motto</span><input type="text" id="set-motto" maxlength="48" /></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-vinyl" checked /><span>Plak (Vinyl) Dönüşü</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-ambient" checked /><span>Albüm Ambient Arka Plan</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-orbital" checked /><span>3D Yörünge Halkaları</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-aurora" checked /><span>Aurora Kuzey Işıkları</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-equalizer" checked /><span>Alt Cam Ekolayzır</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-nebula" checked /><span>3D Galaksi (Nebula)</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-magnetic" checked /><span>Manyetik Parçacık Fiziği</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-gl-bg" checked /><span>WebGL2 Arka Plan</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-fluid" checked /><span>Sıvı Simülasyonu (Fluid)</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-parallax" checked /><span>3 Katman Paralaks</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-drops" checked /><span>Drop &amp; Buildup Efektleri</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-shooting-stars" checked /><span id="lbl-shooting-stars">Kayan Yıldızlar (Meteor)</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-pomodoro" /><span>Odak / Pomodoro (P)</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-hud" checked /><span>HUD Telemetri</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-amber" /><span>Gece Kehribar Göz Koruma</span></label>
+    </div>
+
+    <div class="tab-pane" data-pane="performance">
+      <label class="setting-item"><span id="lbl-fps">FPS Sınırı</span>
+        <select id="set-fps-limit">
+          <option value="30">30 FPS</option>
+          <option value="60">60 FPS</option>
+          <option value="90">90 FPS</option>
+          <option value="0">Sınırsız (0)</option>
+        </select>
+      </label>
+      <label class="setting-item"><span id="lbl-quality">Görsel Kalite</span>
+        <select id="set-quality">
+          <option value="auto">Otomatik</option>
+          <option value="low">Düşük</option>
+          <option value="medium">Orta</option>
+          <option value="high">Yüksek</option>
+        </select>
+      </label>
+      <label class="setting-toggle"><input type="checkbox" id="set-battery-saver" checked /><span>Pil Tasarrufu (Oto 30 FPS)</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-eco" checked /><span>Auto-Eco (Tam Ekran Oyun Modu)</span></label>
+    </div>
+
+    <div class="tab-pane" data-pane="location">
+      <label class="setting-toggle"><input type="checkbox" id="set-weather" checked /><span>Hava Durumu Rozeti</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-weather-fx" checked /><span>Canlı Hava Efektleri</span></label>
+      <label class="setting-toggle"><input type="checkbox" id="set-real-sky" checked /><span>Gerçek Gökyüzü (Yıldız &amp; Ay)</span></label>
+      <label class="setting-item"><span id="lbl-sky-day">Gündüz Gökyüzü</span>
+        <select id="set-sky-day-mode">
+          <option value="dim">Loş (Dim)</option>
+          <option value="off">Kapalı (Gece)</option>
+          <option value="full">Tam Gündüz</option>
+        </select>
+      </label>
+      <label class="setting-toggle"><input type="checkbox" id="set-auto-loc" checked /><span>Otomatik Konum (IP)</span></label>
+      <label class="setting-item"><span id="lbl-city">İl Seçimi (Çevrimdışı)</span><select id="set-city"></select></label>
+      <label class="setting-item"><span id="lbl-lat">Enlem (Lat)</span><input type="text" id="set-lat" /></label>
+      <label class="setting-item"><span id="lbl-lon">Boylam (Lon)</span><input type="text" id="set-lon" /></label>
+    </div>
+
+    <div class="tab-pane" data-pane="privacy">
+      <label class="setting-toggle"><input type="checkbox" id="set-translate" /><span>Türkçe Söz Çevirisi</span></label>
+      <div class="privacy-note" id="priv-translate-note"></div>
+      <label class="setting-toggle"><input type="checkbox" id="set-priv-loc" checked /><span>Otomatik Konum (ipapi.co)</span></label>
+      <div class="privacy-note" id="priv-loc-note"></div>
+      <label class="setting-toggle"><input type="checkbox" id="set-check-updates" /><span>Güncelleme Kontrolü</span></label>
+      <div class="privacy-note" id="priv-update-note"></div>
+      <div class="privacy-note" id="priv-lyrics-note"></div>
+    </div>
+
+    <div class="tab-pane" data-pane="about">
+      <div class="about-card" id="about-version-card">Night Constellation v2.0.0</div>
+      <button type="button" class="hud-chip" id="btn-open-themes">Temalar Klasörünü Aç</button>
+      <button type="button" class="hud-chip" id="btn-open-logs">Log Klasörünü Aç</button>
+      <a class="about-link" href="https://github.com/orhandogankaplan/night-constellation" target="_blank" rel="noreferrer">GitHub: orhandogankaplan/night-constellation</a>
+    </div>
   </section>
 
   <div class="desktop-hud" id="desktop-hud">
@@ -152,6 +212,16 @@
     <button id="btn-exit" class="hud-chip" title="Exit (Esc)">Exit</button>
   </div>
 
+  <script src="i18n.js"></script>
+  <script src="data/cities.js"></script>
+  <script src="data/stars.js"></script>
+  <script src="data/stars_lines.js"></script>
+  <script src="sky.js"></script>
+  <script src="shooting_stars.js"></script>
+  <script src="weather_fx.js"></script>
+  <script src="palette.js"></script>
+  <script src="gl_background.js"></script>
+  <script src="fluid.js"></script>
   <script src="constellation.js"></script>
   <script src="app.js"></script>
 </body>

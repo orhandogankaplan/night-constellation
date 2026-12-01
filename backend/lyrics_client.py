@@ -4,11 +4,14 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import re
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
 import requests
+
+logger = logging.getLogger(__name__)
 
 LRC_LINE_RE = re.compile(r"\[(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\](.*)")
 WORD_TIME_RE = re.compile(r"<(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?>")
@@ -131,7 +134,8 @@ def translate_lines_to_turkish(lines: List[Dict[str, Any]]) -> List[Dict[str, An
                 for idx, tr in enumerate(tr_lines):
                     if idx < len(chunk):
                         chunk[idx]["tr"] = tr
-        except Exception:
+        except Exception as exc:
+            logger.warning("Lyrics translation failed: %s", exc)
             break
     return lines
 
@@ -191,8 +195,8 @@ class LyricsClient:
                         cache_file.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
                     self._mem_cache[key] = data
                     return data
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Lyrics cache read failed (%s): %s", cache_file, exc)
 
         synced, plain = self._fetch_lrclib(title, artist, album, duration_ms)
         parsed = parse_lrc(synced) if synced else []
@@ -211,7 +215,7 @@ class LyricsClient:
         return parsed
 
     def _fetch_lrclib(self, title: str, artist: str, album: str, duration_ms: int) -> tuple[str, str]:
-        headers = {"User-Agent": "NightConstellation/1.2 (https://github.com/night-constellation)"}
+        headers = {"User-Agent": "NightConstellation/1.2 (https://github.com/orhandogankaplan/night-constellation)"}
         clean_title = _clean_query_text(title)
         clean_artist = _clean_query_text(artist)
 
@@ -230,8 +234,8 @@ class LyricsClient:
                     return (data["syncedLyrics"], "")
                 if data.get("plainLyrics"):
                     plain_fallback = data["plainLyrics"]
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("LRCLIB get error: %s", exc)
 
         for q in [f"{clean_artist} {clean_title}".strip(), clean_title]:
             if not q:
@@ -250,7 +254,7 @@ class LyricsClient:
                             return (item["syncedLyrics"], "")
                         if not plain_fallback and item.get("plainLyrics"):
                             plain_fallback = item["plainLyrics"]
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("LRCLIB search error (%s): %s", q, exc)
 
         return ("", plain_fallback)

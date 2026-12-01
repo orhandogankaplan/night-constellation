@@ -35,6 +35,8 @@ class NightConstellationRenderer {
     this.nodes = [];
     this.lines = [];
     this.trackKey = "";
+    this._lineSkyPick = new Map();
+    this._lastSkyConName = "";
     this.camX = 0;
     this.camY = 0;
     this.targetCamX = 0;
@@ -48,6 +50,9 @@ class NightConstellationRenderer {
     this.smoothBass = 0;
     this.smoothEnergy = 0;
     this.smoothBands = new Array(32).fill(0);
+    this.qualityLevel = "high";
+    this.particleStep = 1;
+    this.blurScale = 1.0;
 
     this.adaptiveRGB = [255, 250, 236];
     this.currentRGB = [255, 250, 236];
@@ -58,8 +63,15 @@ class NightConstellationRenderer {
     this.mouseNormY = 0;
     this.parallaxX = 0;
     this.parallaxY = 0;
+    this.externalCursorMode = false;
 
+    this.parLayers = [
+      { factor: 0.01, x: 0, y: 0 },
+      { factor: 0.025, x: 0, y: 0 },
+      { factor: 0.05, x: 0, y: 0 },
+    ];
     this.stars = this._createStarfield(90);
+    this.bokehStars = this._createBokehStars(12);
     this.snowflakes = this._createSnow(70);
     this.matrixDrops = this._createMatrixDrops(42);
     this.nebula = this._createNebula(140);
@@ -67,12 +79,14 @@ class NightConstellationRenderer {
     this.shootingStars = [];
     this.nextShootAt = 4.0;
     this.shockwaves = [];
+    this.dropBurst = 0.0;
 
     this.orbitParticles = this._createOrbitParticles(22);
 
     this.resize();
     window.addEventListener("resize", () => this.resize());
     window.addEventListener("mousemove", (e) => {
+      if (this.externalCursorMode) return;
       this.mouseX = e.clientX;
       this.mouseY = e.clientY;
       this.mouseNormX = e.clientX / Math.max(1, this.width) - 0.5;
@@ -97,6 +111,19 @@ class NightConstellationRenderer {
     this.radCanvas.height = radSize * this.dpr;
   }
 
+  setExternalCursorMode(enabled) {
+    this.externalCursorMode = Boolean(enabled);
+  }
+
+  setExternalCursor(nx, ny) {
+    const xNorm = Math.max(0, Math.min(1, Number(nx ?? 0.5)));
+    const yNorm = Math.max(0, Math.min(1, Number(ny ?? 0.5)));
+    this.mouseX = xNorm * this.width;
+    this.mouseY = yNorm * this.height;
+    this.mouseNormX = xNorm - 0.5;
+    this.mouseNormY = yNorm - 0.5;
+  }
+
   setAdaptiveColor(rgb) {
     if (Array.isArray(rgb) && rgb.length === 3) {
       this.adaptiveRGB = rgb;
@@ -114,6 +141,23 @@ class NightConstellationRenderer {
     return `rgba(${Math.round(rgb[0])}, ${Math.round(rgb[1])}, ${Math.round(rgb[2])}, ${alpha})`;
   }
 
+  _createBokehStars(count) {
+    const list = [];
+    for (let i = 0; i < count; i++) {
+      list.push({
+        x: Math.random(),
+        y: Math.random(),
+        r: 14 + Math.random() * 24,
+        alpha: 0.05 + Math.random() * 0.09,
+        phase: Math.random() * Math.PI * 2,
+        speed: 0.4 + Math.random() * 0.8,
+        driftX: (Math.random() - 0.5) * 0.0012,
+        driftY: (Math.random() - 0.5) * 0.0009,
+      });
+    }
+    return list;
+  }
+
   _createStarfield(count) {
     const list = [];
     for (let i = 0; i < count; i++) {
@@ -121,6 +165,7 @@ class NightConstellationRenderer {
         x: Math.random(),
         y: Math.random(),
         r: 0.5 + Math.random() * 1.3,
+        layer: i % 3,
         depth: 0.4 + Math.random() * 0.9,
         baseAlpha: 0.14 + Math.random() * 0.42,
         speed: 0.7 + Math.random() * 2.2,
@@ -142,6 +187,7 @@ class NightConstellationRenderer {
         speedY: 0.018 + Math.random() * 0.032,
         swayAmp: 0.008 + Math.random() * 0.015,
         phase: Math.random() * Math.PI * 2,
+        layer: i % 3,
         alpha: 0.25 + Math.random() * 0.5,
       });
     }
@@ -155,6 +201,7 @@ class NightConstellationRenderer {
         xFrac: (i + 0.5) / count,
         y: Math.random(),
         speed: 0.14 + Math.random() * 0.22,
+        layer: i % 3,
         len: 8 + Math.floor(Math.random() * 10),
       });
     }
@@ -294,6 +341,12 @@ class NightConstellationRenderer {
     if (!pausedVisuals && audioState?.beat) {
       this.triggerShockwave();
     }
+    if (!pausedVisuals && config?.drop_effects && audioState?.drop) {
+      this.dropBurst = 1.0;
+      this.triggerShockwave();
+      this.triggerShockwave();
+    }
+    this.dropBurst *= Math.exp(-3.5 * dt);
 
     const rhythmFloor = !pausedVisuals && isPlaying ? 0.16 + 0.12 * Math.sin(nowSec * 4.2) : 0;
     const targetBass = Math.max(rawBass, rhythmFloor);
@@ -330,20 +383,52 @@ class NightConstellationRenderer {
       this.currentRGB[c] += (targetRGB[c] - this.currentRGB[c]) * rgbLerp;
     }
 
+    const parallaxOn = Boolean(config?.parallax ?? true);
+    const parStrength = parallaxOn ? Number(config?.parallax_strength ?? 1.0) : 0.0;
     const parLerp = 1 - Math.exp(-5 * dt);
-    this.parallaxX += (this.mouseNormX * 26 - this.parallaxX) * parLerp;
-    this.parallaxY += (this.mouseNormY * 18 - this.parallaxY) * parLerp;
+    this.parallaxX += (this.mouseNormX * 26 * parStrength - this.parallaxX) * parLerp;
+    this.parallaxY += (this.mouseNormY * 18 * parStrength - this.parallaxY) * parLerp;
+    for (let li = 0; li < this.parLayers.length; li++) {
+      const L = this.parLayers[li];
+      const tx = this.mouseNormX * this.width * L.factor * parStrength;
+      const ty = this.mouseNormY * this.width * L.factor * parStrength;
+      L.x += (tx - L.x) * 0.06;
+      L.y += (ty - L.y) * 0.06;
+    }
 
-    const glowIntensity = pausedVisuals ? 0.25 : config?.edge_glow_intensity ?? 1.0;
+    const q = config?.effective_quality || config?.quality || "high";
+    this.qualityLevel = q === "low" || q === "medium" ? q : "high";
+    this.particleStep = this.qualityLevel === "low" ? 3 : this.qualityLevel === "medium" ? 2 : 1;
+    this.blurScale = this.qualityLevel === "low" ? 0.0 : this.qualityLevel === "medium" ? 0.5 : 1.0;
+    const qualityGlowScale = this.qualityLevel === "low" ? 0.45 : this.qualityLevel === "medium" ? 0.75 : 1.0;
+    const glowIntensity = (pausedVisuals ? 0.25 : config?.edge_glow_intensity ?? 1.0) * qualityGlowScale;
     const showNebula = !pausedVisuals && (config?.show_nebula ?? true);
     const magneticOn = !pausedVisuals && (config?.magnetic_particles ?? true);
-    const showAurora = !pausedVisuals && (config?.show_aurora ?? true);
+    const showAurora = !pausedVisuals && this.qualityLevel !== "low" && (config?.show_aurora ?? true);
     const showEq = !pausedVisuals && (config?.show_equalizer ?? true);
     const showOrbital = !pausedVisuals && (config?.orbital_rings ?? true);
     const particleMode = config?.particle_mode || "stars";
-    const showTranslation = Boolean(config?.auto_translate ?? true);
+    const showTranslation = Boolean(config?.auto_translate ?? false);
 
-    this._renderBackground(
+    this.skyEngine = config?.sky_engine || null;
+    this.weatherFxEngine = config?.weather_fx_engine || null;
+    this.weatherState = config?.weather_state || null;
+    this.shootingStarsEngine = config?.shooting_stars_engine || null;
+    this.shootingStarsBeat = Boolean(config?.shooting_stars_beat);
+    this.shootingStarsRGB = config?.palette_rgb || this.currentRGB || [130, 220, 255];
+    this.isPlayingState = Boolean(isPlaying && !pausedVisuals);
+    this.skyLocation = config?.sky_location || null;
+    this.lastConfig = config || {};
+    this.glActiveOverlay = Boolean(config?.gl_active);
+    this.lastParticleMode = particleMode;
+    if (config?.gl_active) {
+      if (!this._bgClearedForGL) {
+        this.bgCtx.clearRect(0, 0, this.bgCanvas.width, this.bgCanvas.height);
+        this._bgClearedForGL = true;
+      }
+    } else {
+      this._bgClearedForGL = false;
+      this._renderBackground(
       nowSec,
       dt,
       this.smoothBass,
@@ -357,6 +442,7 @@ class NightConstellationRenderer {
       showEq,
       particleMode
     );
+    }
     this._renderFluidRadial(nowSec, this.smoothBands, isPlaying && !pausedVisuals, this.smoothBass, showOrbital);
 
     if (this.centerArtRingEl) {
@@ -368,6 +454,33 @@ class NightConstellationRenderer {
 
     if (hasLyrics && !pausedVisuals && this.nodes.length > 0) {
       this._renderConstellation(nowSec, dt, positionMs, this.smoothBass, showTranslation);
+    } else if (!pausedVisuals && (this.skyEngine || (this.weatherFxEngine && this.weatherState) || (this.shootingStarsEngine && (config?.shooting_stars ?? true)) || this.glActiveOverlay)) {
+      const ctx = this.conCtx;
+      const w = this.width;
+      const h = this.height;
+      ctx.save();
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      if (this.skyEngine) {
+        this.skyEngine.render(ctx, w, h, nowSec, this.skyLocation, this.lastConfig || {});
+      }
+      if (this.weatherFxEngine && this.weatherState) {
+        this.weatherFxEngine.render(ctx, w, h, dt, nowSec, this.weatherState, this.isPlayingState, this.qualityLevel);
+      }
+      if (this.glActiveOverlay) {
+        this._renderParticles(ctx, w, h, nowSec, this.smoothEnergy, this.lastParticleMode || "stars");
+      }
+      if (this.shootingStarsEngine) {
+        this.shootingStarsEngine.updateAndRender(ctx, w, h, dt, {
+          enabled: Boolean(config?.shooting_stars ?? true),
+          isPlaying: this.isPlayingState,
+          beat: this.shootingStarsBeat,
+          realSky: Boolean(this.skyEngine),
+          activeShower: this.skyEngine ? this.skyEngine.activeShower : null,
+          paletteRGB: this.shootingStarsRGB,
+        });
+      }
+      ctx.restore();
     } else {
       this.conCtx.clearRect(0, 0, this.conCanvas.width, this.conCanvas.height);
     }
@@ -438,23 +551,24 @@ class NightConstellationRenderer {
 
   _renderParticles(ctx, w, h, nowSec, energy, mode) {
     if (mode === "snow") {
-      for (const fl of this.snowflakes) {
-        const y = ((fl.y + nowSec * fl.speedY) % 1) * h;
-        const x = ((fl.x + Math.sin(nowSec * 0.9 + fl.phase) * fl.swayAmp) % 1) * w;
+      for (let fi = 0; fi < this.snowflakes.length; fi += this.particleStep) {
+        const fl = this.snowflakes[fi];
+        const L = this.parLayers[fl.layer || 0];
+        const y = ((fl.y + nowSec * fl.speedY) % 1) * h - L.y;
+        const x = ((fl.x + Math.sin(nowSec * 0.9 + fl.phase) * fl.swayAmp) % 1) * w - L.x;
         ctx.fillStyle = this._rgba((fl.alpha * (0.7 + energy * 0.4)).toFixed(3));
         ctx.beginPath();
-        ctx.arc(x, y, fl.r, 0, Math.PI * 2);
+        ctx.arc(x, y, fl.r * (0.85 + (fl.layer || 0) * 0.2), 0, Math.PI * 2);
         ctx.fill();
       }
-      return;
-    }
-
-    if (mode === "matrix") {
+    } else if (mode === "matrix") {
       ctx.font = '12px "Consolas", monospace';
       const chars = "01アイウエオカキクケコ";
-      for (const d of this.matrixDrops) {
-        const headY = ((d.y + nowSec * d.speed) % 1.15) * h;
-        const x = d.xFrac * w;
+      for (let di = 0; di < this.matrixDrops.length; di += this.particleStep) {
+        const d = this.matrixDrops[di];
+        const L = this.parLayers[d.layer || 0];
+        const headY = ((d.y + nowSec * d.speed) % 1.15) * h - L.y;
+        const x = d.xFrac * w - L.x;
         for (let k = 0; k < d.len; k++) {
           const cy = headY - k * 14;
           if (cy < 0 || cy > h) continue;
@@ -464,18 +578,41 @@ class NightConstellationRenderer {
           ctx.fillText(ch, x, cy);
         }
       }
-      return;
+    } else {
+      for (let si = 0; si < this.stars.length; si += this.particleStep) {
+        const s = this.stars[si];
+        const L = this.parLayers[s.layer || 0];
+        const burstOffset = this.dropBurst * 0.03 * (s.layer + 1);
+        const bx0 = (((s.x + nowSec * s.driftX) % 1) + 1) % 1;
+        const by0 = (((s.y + nowSec * s.driftY) % 1) + 1) % 1;
+        const sx = (bx0 + (bx0 - 0.5) * burstOffset) * w - L.x;
+        const sy = (by0 + (by0 - 0.5) * burstOffset) * h - L.y;
+        const twinkle = 0.55 + 0.45 * Math.sin(nowSec * s.speed + s.phase);
+        const alpha = s.baseAlpha * twinkle * (0.75 + energy * 0.65);
+        ctx.fillStyle = this._rgba(alpha.toFixed(3));
+        ctx.beginPath();
+        ctx.arc(sx, sy, s.r * (0.8 + (s.layer || 0) * 0.25), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    for (const s of this.stars) {
-      const sx = (((s.x + nowSec * s.driftX) % 1) + 1) % 1 * w - this.parallaxX * s.depth;
-      const sy = (((s.y + nowSec * s.driftY) % 1) + 1) % 1 * h - this.parallaxY * s.depth;
-      const twinkle = 0.55 + 0.45 * Math.sin(nowSec * s.speed + s.phase);
-      const alpha = s.baseAlpha * twinkle * (0.75 + energy * 0.65);
-      ctx.fillStyle = this._rgba(alpha.toFixed(3));
-      ctx.beginPath();
-      ctx.arc(sx, sy, s.r, 0, Math.PI * 2);
-      ctx.fill();
+    // Near-layer soft blurred bokeh stars (0.05 shift layer)
+    if (this.qualityLevel !== "low") {
+      const near = this.parLayers[2];
+      for (let bi = 0; bi < this.bokehStars.length; bi += this.particleStep) {
+        const b = this.bokehStars[bi];
+        const bx = ((((b.x + nowSec * b.driftX) % 1) + 1) % 1) * w - near.x;
+        const by = ((((b.y + nowSec * b.driftY) % 1) + 1) % 1) * h - near.y;
+        const a = b.alpha * (0.7 + 0.3 * Math.sin(nowSec * b.speed + b.phase)) * (0.8 + energy * 0.5);
+        const g = ctx.createRadialGradient(bx, by, 0, bx, by, b.r);
+        g.addColorStop(0, this._rgba(a.toFixed(3)));
+        g.addColorStop(0.55, this._rgba((a * 0.35).toFixed(3)));
+        g.addColorStop(1, this._rgba(0));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(bx, by, b.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
@@ -507,7 +644,8 @@ class NightConstellationRenderer {
       const cx = w * 0.5 - this.parallaxX * 0.6;
       const cy = h * 0.52 - this.parallaxY * 0.6;
 
-      for (const n of this.nebula) {
+      for (let ni = 0; ni < this.nebula.length; ni += this.particleStep) {
+        const n = this.nebula[ni];
         const rx = n.x * cosA - n.z * sinA;
         const rz = n.x * sinA + n.z * cosA + 520;
         if (rz <= 20) continue;
@@ -838,6 +976,115 @@ class NightConstellationRenderer {
     ctx.restore();
   }
 
+  _renderRealSkyLyrics(ctx, w, h, nowSec, positionMs, bass, activeIdx, activeNode, showTranslation) {
+    const visible = this.skyEngine.getVisibleConstellations ? this.skyEngine.getVisibleConstellations() : [];
+    if (!visible || !visible.length || !activeNode) return false;
+
+    const lineIdx = activeNode.lineIdx;
+    const lineNodes = this.nodes.filter((n) => n.lineIdx === lineIdx);
+    if (!lineNodes.length) return false;
+
+    const pickKey = `${this.trackKey}::${lineIdx}`;
+    let conName = this._lineSkyPick.get(pickKey);
+    let con = conName ? visible.find((c) => c.name === conName) : null;
+    if (!con) {
+      const wc = lineNodes.length;
+      const sorted = [...visible].sort((a, b) => {
+        const da = Math.abs(a.stars.length - wc) + (a.name === this._lastSkyConName ? 1.5 : 0);
+        const db = Math.abs(b.stars.length - wc) + (b.name === this._lastSkyConName ? 1.5 : 0);
+        return da - db;
+      });
+      con = sorted[0];
+      if (!con) return false;
+      this._lineSkyPick.set(pickKey, con.name);
+      this._lastSkyConName = con.name;
+    }
+
+    const lineEndMs = lineNodes[lineNodes.length - 1].endMs || activeNode.endMs || positionMs + 800;
+    const remMs = lineEndMs - positionMs;
+    const lineFade = remMs < 350 ? Math.max(0, remMs / 350) : 1.0;
+    if (lineFade <= 0.02) return true;
+
+    const starPos = new Map();
+    for (const s of con.stars) starPos.set(s.hr, s);
+
+    // Map words sequentially onto constellation stars
+    const litHrs = new Set();
+    let activeWordPos = 0;
+    for (let j = 0; j < lineNodes.length; j++) {
+      const targetStar = con.stars[j % con.stars.length];
+      if (lineNodes[j].timeMs <= positionMs) {
+        litHrs.add(targetStar.hr);
+        activeWordPos = j;
+      }
+    }
+
+    // Draw progressive constellation lines as words are sung
+    ctx.lineCap = "round";
+    for (const [h1, h2] of con.lines) {
+      const p1 = starPos.get(h1);
+      const p2 = starPos.get(h2);
+      if (!p1 || !p2) continue;
+      const bothLit = litHrs.has(h1) && litHrs.has(h2);
+      ctx.strokeStyle = bothLit
+        ? `rgba(255, 255, 255, ${(0.88 * lineFade).toFixed(3)})`
+        : `rgba(255, 255, 255, ${(0.18 * lineFade).toFixed(3)})`;
+      ctx.lineWidth = bothLit ? 2.1 : 1.0;
+      ctx.beginPath();
+      ctx.moveTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.stroke();
+    }
+
+    // Draw stars + word labels
+    for (let j = 0; j < lineNodes.length; j++) {
+      const ln = lineNodes[j];
+      const st = con.stars[j % con.stars.length];
+      const isLit = ln.timeMs <= positionMs;
+      const isCur = j === activeWordPos;
+
+      const starAlpha = (isCur ? 1.0 : isLit ? 0.85 : 0.35) * lineFade;
+      ctx.fillStyle = `rgba(255, 255, 255, ${starAlpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, isCur ? 4.8 : isLit ? 3.2 : 2.0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const fontSize = isCur ? 24 : isLit ? 16 : 13;
+      ctx.font = `${isCur ? "700" : "500"} ${fontSize}px "Segoe UI", "Inter", sans-serif`;
+      ctx.textAlign = "center";
+      ctx.fillStyle = `rgba(255, 255, 255, ${(isCur ? 0.98 : isLit ? 0.78 : 0.42) * lineFade})`;
+      ctx.shadowColor = isCur ? this._rgba((0.75 * lineFade).toFixed(2)) : "rgba(0,0,0,0.8)";
+      ctx.shadowBlur = Math.round((isCur ? 16 : 6) * (this.blurScale ?? 1.0));
+      ctx.fillText(ln.text, st.x, st.y + (isCur ? 30 : 22));
+      ctx.shadowBlur = 0;
+    }
+
+    // Active star reticle flare
+    const curStar = con.stars[activeWordPos % con.stars.length];
+    if (curStar) {
+      const r = 14 * (1 + 0.06 * Math.sin(nowSec * 5.0) + bass * 0.16);
+      ctx.strokeStyle = `rgba(255, 255, 255, ${(0.85 * lineFade).toFixed(3)})`;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(curStar.x, curStar.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    if (showTranslation && this.lines && activeNode) {
+      const activeLine = this.lines[activeNode.lineIdx];
+      if (activeLine && activeLine.tr) {
+        ctx.font = '500 15px "Segoe UI", "Inter", sans-serif';
+        ctx.textAlign = "center";
+        ctx.fillStyle = `rgba(255, 250, 236, ${(0.92 * lineFade).toFixed(3)})`;
+        ctx.shadowColor = "rgba(0, 0, 0, 0.95)";
+        ctx.shadowBlur = 10;
+        ctx.fillText(activeLine.tr, w * 0.5, h * 0.84);
+        ctx.shadowBlur = 0;
+      }
+    }
+    return true;
+  }
+
   _renderConstellation(nowSec, dt, positionMs, bass, showTranslation) {
     const ctx = this.conCtx;
     const w = this.width;
@@ -846,6 +1093,25 @@ class NightConstellationRenderer {
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.clearRect(0, 0, w, h);
+    if (this.skyEngine) {
+      this.skyEngine.render(ctx, w, h, nowSec, this.skyLocation, this.lastConfig || {});
+    }
+    if (this.weatherFxEngine && this.weatherState) {
+      this.weatherFxEngine.render(ctx, w, h, dt, nowSec, this.weatherState, this.isPlayingState, this.qualityLevel);
+    }
+    if (this.glActiveOverlay) {
+      this._renderParticles(ctx, w, h, nowSec, this.smoothEnergy, this.lastParticleMode || "stars");
+    }
+    if (this.shootingStarsEngine) {
+      this.shootingStarsEngine.updateAndRender(ctx, w, h, dt, {
+        enabled: Boolean(this.lastConfig?.shooting_stars ?? true),
+        isPlaying: this.isPlayingState,
+        beat: this.shootingStarsBeat,
+        realSky: Boolean(this.skyEngine),
+        activeShower: this.skyEngine ? this.skyEngine.activeShower : null,
+        paletteRGB: this.shootingStarsRGB,
+      });
+    }
 
     let activeIdx = 0;
     for (let i = 0; i < this.nodes.length; i++) {
@@ -857,6 +1123,10 @@ class NightConstellationRenderer {
     }
 
     const activeNode = this.nodes[activeIdx];
+    if (this.skyEngine && this._renderRealSkyLyrics(ctx, w, h, nowSec, positionMs, bass, activeIdx, activeNode, showTranslation)) {
+      ctx.restore();
+      return;
+    }
     this.targetCamX = activeNode.x;
     this.targetCamY = activeNode.y;
 
@@ -932,7 +1202,7 @@ class NightConstellationRenderer {
       ctx.fillStyle = `rgba(255, 255, 255, ${(isActive ? 0.98 : alpha * 0.78).toFixed(3)})`;
       if (node.animScale > 0.25) {
         ctx.shadowColor = this._rgba((0.65 * node.animScale).toFixed(2));
-        ctx.shadowBlur = Math.round(16 * node.animScale);
+        ctx.shadowBlur = Math.round(16 * node.animScale * this.blurScale);
       }
       ctx.fillText(node.text, nx, ny + yOffset);
       ctx.shadowBlur = 0;
@@ -946,7 +1216,7 @@ class NightConstellationRenderer {
 
     ctx.save();
     ctx.shadowColor = "rgba(255, 255, 255, 0.95)";
-    ctx.shadowBlur = 16;
+    ctx.shadowBlur = Math.round(16 * this.blurScale);
     ctx.strokeStyle = "rgba(255, 255, 255, 0.94)";
     ctx.lineWidth = 1.5;
 

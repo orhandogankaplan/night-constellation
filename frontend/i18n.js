@@ -1,0 +1,86 @@
+/**
+ * Night Constellation — Bilingual Dictionary (tr-TR / en-US)
+ * Classic script (file:// safe). Exposes window.NC_I18N and window.NC_T(locale, key).
+ */
+(function () {
+  const DICT = {
+    "tr-TR": {
+      greet_night: "İyi geceler",
+      greet_morning: "Günaydın",
+      greet_day: "İyi günler",
+      greet_evening: "İyi akşamlar",
+      not_playing: "Çalmıyor",
+      play_to_start: "Başlatmak için müzik çalın",
+      settings_title: "Night Constellation Ayarlar",
+      tab_appearance: "Görünüm",
+      tab_performance: "Performans",
+      tab_location: "Konum & Hava",
+      tab_privacy: "Gizlilik",
+      tab_about: "Hakkında",
+      lbl_language: "Dil",
+      lbl_clock_style: "Saat Stili",
+      lbl_clock_size: "Saat Boyutu",
+      lbl_theme: "Tema",
+      lbl_particle_mode: "Parçacık Modu",
+      lbl_glow: "Kenar Parlaklığı",
+      lbl_motto: "Kişisel Motto (Boş = Otomatik Selam)",
+      lbl_fps: "FPS Sınırı",
+      lbl_quality: "Görsel Kalite",
+      lbl_city: "İl Seçimi (Çevrimdışı)",
+      lbl_lat: "Enlem (Lat)",
+      lbl_lon: "Boylam (Lon)",
+      lbl_sky_day: "Gündüz Gökyüzü Modu",
+      btn_open_logs: "Log Klasörünü Aç",
+      btn_open_themes: "Temalar Klasörünü Aç",
+      priv_translate_note: "Açıkken söz çevirisi için translate.googleapis.com adresine istek gönderilir.",
+      priv_loc_note: "Açıkken otomatik konum için ipapi.co, hava durumu için open-meteo.com kullanılır.",
+      priv_update_note: "Açıkken sürüm kontrolü için api.github.com adresine istek gönderilir.",
+      priv_lyrics_note: "Senkronize sözler lrclib.net üzerinden alınır; ses verisi kaydedilmez.",
+      lbl_shooting_stars: "Kayan Yıldızlar (Meteor)",
+      shower_peak_prefix: "Bu gece",
+      shower_peak_suffix: "meteor yağmuru zirvede",
+    },
+    "en-US": {
+      greet_night: "Good night",
+      greet_morning: "Good morning",
+      greet_day: "Good afternoon",
+      greet_evening: "Good evening",
+      not_playing: "Not Playing",
+      play_to_start: "Play music to start",
+      settings_title: "Night Constellation Settings",
+      tab_appearance: "Appearance",
+      tab_performance: "Performance",
+      tab_location: "Location & Sky",
+      tab_privacy: "Privacy",
+      tab_about: "About",
+      lbl_language: "Language",
+      lbl_clock_style: "Clock Style",
+      lbl_clock_size: "Clock Size",
+      lbl_theme: "Theme",
+      lbl_particle_mode: "Particle Mode",
+      lbl_glow: "Edge Glow",
+      lbl_motto: "Custom Motto (Empty = Auto Greeting)",
+      lbl_fps: "FPS Limit",
+      lbl_quality: "Render Quality",
+      lbl_city: "City Preset (Offline)",
+      lbl_lat: "Latitude",
+      lbl_lon: "Longitude",
+      lbl_sky_day: "Daytime Sky Mode",
+      btn_open_logs: "Open Log Folder",
+      btn_open_themes: "Open Themes Folder",
+      priv_translate_note: "When enabled, sends lyrics lines to translate.googleapis.com.",
+      priv_loc_note: "When enabled, uses ipapi.co for IP geolocation and open-meteo.com for weather.",
+      priv_update_note: "When enabled, checks releases on api.github.com.",
+      priv_lyrics_note: "Synced lyrics are fetched from lrclib.net; audio is never recorded.",
+      lbl_shooting_stars: "Shooting Stars (Meteors)",
+      shower_peak_prefix: "Tonight the",
+      shower_peak_suffix: "meteor shower peaks",
+    },
+  };
+
+  window.NC_I18N = DICT;
+  window.NC_T = function (locale, key) {
+    const loc = String(locale || "").toLowerCase().startsWith("en") ? "en-US" : "tr-TR";
+    return DICT[loc][key] || DICT["tr-TR"][key] || key;
+  };
+})();

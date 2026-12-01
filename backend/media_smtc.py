@@ -5,10 +5,13 @@ from __future__ import annotations
 import asyncio
 import base64
 import datetime as dt
+import logging
 import sys
 import threading
 from dataclasses import dataclass, asdict
 from typing import Optional
+
+logger = logging.getLogger(__name__)
 
 SMTC_AVAILABLE = False
 if sys.platform == "win32":
@@ -20,7 +23,8 @@ if sys.platform == "win32":
         from winrt.windows.storage.streams import DataReader, Buffer, InputStreamOptions
 
         SMTC_AVAILABLE = True
-    except Exception:
+    except Exception as exc:
+        logger.warning("WinRT SMTC unavailable: %s", exc)
         SMTC_AVAILABLE = False
 
 
@@ -71,8 +75,8 @@ class WindowsMediaMonitor:
         asyncio.set_event_loop(self._loop)
         try:
             self._loop.run_until_complete(self._poll_forever())
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("SMTC loop error: %s", exc)
         finally:
             self._loop.close()
 
@@ -86,8 +90,8 @@ class WindowsMediaMonitor:
                         self._state = MediaState(active=False)
                 else:
                     await self._read_session(session)
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("SMTC poll error: %s", exc)
             await asyncio.sleep(self.poll_interval)
 
     async def _read_session(self, session) -> None:
@@ -163,7 +167,8 @@ class WindowsMediaMonitor:
             reader.read_bytes(raw)
             encoded = base64.b64encode(bytes(raw)).decode("ascii")
             return f"data:image/jpeg;base64,{encoded}"
-        except Exception:
+        except Exception as exc:
+            logger.warning("SMTC thumbnail read error: %s", exc)
             return ""
 
     def get_state(self) -> dict:
@@ -199,7 +204,8 @@ class WindowsMediaMonitor:
         try:
             asyncio.run_coroutine_threadsafe(_run(), self._loop)
             return True
-        except Exception:
+        except Exception as exc:
+            logger.warning("SMTC control dispatch error (%s): %s", action, exc)
             return False
 
     def play_pause(self) -> bool:

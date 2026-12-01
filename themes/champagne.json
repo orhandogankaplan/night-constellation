@@ -1,0 +1,17 @@
+{
+  "name": "Klasik Şampanya",
+  "author": "Night Constellation",
+  "version": "1.0.0",
+  "palette": [
+    "#221E1A",
+    "#6E604E",
+    "#D4C2A2",
+    "#FFF8E4"
+  ],
+  "clock_style": "macbook",
+  "particle_mode": "stars",
+  "glow": 1.0,
+  "bloom": true,
+  "fluid_intensity": 0.6,
+  "sky_day_mode": "dim"
+}

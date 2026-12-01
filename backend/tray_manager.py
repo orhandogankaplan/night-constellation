@@ -2,10 +2,16 @@
 
 from __future__ import annotations
 
+import logging
+import os
+import subprocess
 import sys
 import threading
+import webbrowser
 from pathlib import Path
 from typing import Callable, Dict, Any
+
+from backend.i18n import tr
 
 TRAY_AVAILABLE = False
 try:
@@ -19,6 +25,8 @@ except Exception:
 if sys.platform == "win32":
     import winreg
 
+
+logger = logging.getLogger(__name__)
 
 RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 APP_REG_NAME = "NightConstellation"
@@ -78,11 +86,17 @@ class TrayManager:
         get_config: Callable[[], Dict[str, Any]],
         update_config: Callable[[Dict[str, Any]], None],
         on_quit: Callable[[], None],
+        get_audio_devices: Callable[[], list[str]] | None = None,
+        get_themes: Callable[[], Dict[str, Any]] | None = None,
+        get_update_info: Callable[[], Dict[str, str] | None] | None = None,
     ) -> None:
         self.base_dir = base_dir
         self.get_config = get_config
         self.update_config = update_config
         self.on_quit = on_quit
+        self.get_audio_devices = get_audio_devices
+        self.get_themes = get_themes
+        self.get_update_info = get_update_info
         self._icon = None
 
     def start(self) -> None:
@@ -124,43 +138,147 @@ class TrayManager:
 
         return _handler
 
+    def _set_audio_device(self, dev_name: str):
+        def _handler(_icon, _item):
+            self.update_config({"audio_device": dev_name})
+
+        return _handler
+
+    def _is_audio_device(self, dev_name: str):
+        return lambda _item: str(self.get_config().get("audio_device", "auto")) == dev_name
+
+    def _build_audio_menu(self):
+        items = [
+            pystray.MenuItem(
+                self._t("audio_auto"),
+                self._set_audio_device("auto"),
+                checked=self._is_audio_device("auto"),
+            )
+        ]
+        if self.get_audio_devices:
+            for dev in self.get_audio_devices():
+                items.append(
+                    pystray.MenuItem(
+                        dev[:46],
+                        self._set_audio_device(dev),
+                        checked=self._is_audio_device(dev),
+                    )
+                )
+        return items
+
+    def _set_fps(self, fps: int):
+        def _handler(_icon, _item):
+            self.update_config({"fps_limit": fps})
+
+        return _handler
+
+    def _is_fps(self, fps: int):
+        return lambda _item: int(self.get_config().get("fps_limit", 60)) == fps
+
+    def _t(self, key: str) -> str:
+        return tr(str(self.get_config().get("locale", "tr-TR")), key)
+
+    def _build_theme_menu(self):
+        items = [
+            pystray.MenuItem(
+                self._t("theme_auto"),
+                self._set_theme("adaptive"),
+                checked=self._is_theme("adaptive"),
+            )
+        ]
+        themes = self.get_themes() if self.get_themes else {}
+        for tid, tdata in themes.items():
+            items.append(
+                pystray.MenuItem(
+                    str(tdata.get("name") or tid),
+                    self._set_theme(tid),
+                    checked=self._is_theme(tid),
+                )
+            )
+        return items
+
+    def _open_themes_folder(self, _icon, _item) -> None:
+        tdir = Path.home() / ".night-constellation" / "themes"
+        tdir.mkdir(parents=True, exist_ok=True)
+        try:
+            if sys.platform == "win32":
+                os.startfile(str(tdir))  # type: ignore[attr-defined]
+            else:
+                subprocess.Popen(["xdg-open", str(tdir)])
+        except Exception as exc:
+            logger.warning("Failed to open themes folder: %s", exc)
+
+    def _open_log_folder(self, _icon, _item) -> None:
+        log_dir = Path.home() / ".night-constellation"
+        log_dir.mkdir(parents=True, exist_ok=True)
+        try:
+            if sys.platform == "win32":
+                os.startfile(str(log_dir))  # type: ignore[attr-defined]
+            else:
+                subprocess.Popen(["xdg-open", str(log_dir)])
+        except Exception as exc:
+            logger.warning("Failed to open log folder: %s", exc)
+
     def _toggle_startup(self, _icon, _item) -> None:
         set_startup_enabled(not is_startup_enabled(), self.base_dir)
+
+    def _has_update(self, _item) -> bool:
+        return bool(self.get_update_info and self.get_update_info())
+
+    def _update_label(self, _item) -> str:
+        info = self.get_update_info() if self.get_update_info else None
+        tag = info.get("tag", "") if info else ""
+        return self._t("update_available").format(tag=tag)
+
+    def _open_release_page(self, _icon, _item) -> None:
+        info = self.get_update_info() if self.get_update_info else None
+        url = (info or {}).get("url") or "https://github.com/orhandogankaplan/night-constellation/releases/latest"
+        try:
+            webbrowser.open(url)
+        except Exception as exc:
+            logger.warning("Failed to open release page: %s", exc)
 
     def _quit_clicked(self, _icon, _item) -> None:
         self.stop()
         self.on_quit()
 
     def _run(self) -> None:
-        theme_menu = pystray.Menu(
-            pystray.MenuItem("Otomatik (Albüm Rengi)", self._set_theme("adaptive"), checked=self._is_theme("adaptive")),
-            pystray.MenuItem("Klasik Şampanya", self._set_theme("champagne"), checked=self._is_theme("champagne")),
-            pystray.MenuItem("Buz Mavisi", self._set_theme("cyber_ice"), checked=self._is_theme("cyber_ice")),
-            pystray.MenuItem("Kızıl Gece", self._set_theme("crimson_night"), checked=self._is_theme("crimson_night")),
-        )
+        theme_menu = pystray.Menu(self._build_theme_menu)
         offset_menu = pystray.Menu(
-            pystray.MenuItem("Erken (-250 ms)", self._adjust_offset(-250)),
-            pystray.MenuItem("Sıfırla (0 ms)", self._adjust_offset(None)),
-            pystray.MenuItem("Geç (+250 ms)", self._adjust_offset(250)),
+            pystray.MenuItem(self._t("sync_early"), self._adjust_offset(-250)),
+            pystray.MenuItem(self._t("sync_reset"), self._adjust_offset(None)),
+            pystray.MenuItem(self._t("sync_late"), self._adjust_offset(250)),
+        )
+        fps_menu = pystray.Menu(
+            pystray.MenuItem("30 FPS", self._set_fps(30), checked=self._is_fps(30)),
+            pystray.MenuItem("60 FPS", self._set_fps(60), checked=self._is_fps(60)),
+            pystray.MenuItem("90 FPS", self._set_fps(90), checked=self._is_fps(90)),
+            pystray.MenuItem(self._t("fps_unlimited"), self._set_fps(0), checked=self._is_fps(0)),
         )
         menu = pystray.Menu(
-            pystray.MenuItem("Ayarlar Paneli (S)", self._toggle_bool("show_settings", False), checked=self._is_bool("show_settings", False)),
-            pystray.MenuItem("Tema", theme_menu),
-            pystray.MenuItem("Söz Senkronu", offset_menu),
-            pystray.MenuItem("Aurora Kuzey Işıkları", self._toggle_bool("show_aurora", True), checked=self._is_bool("show_aurora", True)),
-            pystray.MenuItem("Alt Cam Ekolayzır", self._toggle_bool("show_equalizer", True), checked=self._is_bool("show_equalizer", True)),
-            pystray.MenuItem("Hava Durumu Rozeti", self._toggle_bool("show_weather", True), checked=self._is_bool("show_weather", True)),
-            pystray.MenuItem("Odak / Pomodoro (P)", self._toggle_bool("show_pomodoro", False), checked=self._is_bool("show_pomodoro", False)),
-            pystray.MenuItem("Türkçe Söz Çevirisi", self._toggle_bool("auto_translate", True), checked=self._is_bool("auto_translate", True)),
-            pystray.MenuItem("HUD Telemetri (H)", self._toggle_bool("show_hud", True), checked=self._is_bool("show_hud", True)),
-            pystray.MenuItem("3D Galaksi (N)", self._toggle_bool("show_nebula", True), checked=self._is_bool("show_nebula", True)),
-            pystray.MenuItem("Manyetik Parçacık Fiziği", self._toggle_bool("magnetic_particles", True), checked=self._is_bool("magnetic_particles", True)),
-            pystray.MenuItem("Auto-Eco (Oyun Modu)", self._toggle_bool("auto_eco", True), checked=self._is_bool("auto_eco", True)),
-            pystray.MenuItem("Efektleri Duraklat (Ctrl+Alt+N)", self._toggle_bool("paused_visuals", False), checked=self._is_bool("paused_visuals", False)),
-            pystray.MenuItem("Çoklu Monitör (Yeniden Başlat)", self._toggle_bool("multi_monitor", False), checked=self._is_bool("multi_monitor", False)),
-            pystray.MenuItem("Windows ile Başlat", self._toggle_startup, checked=lambda _item: is_startup_enabled()),
+            pystray.MenuItem(self._t("settings"), self._toggle_bool("show_settings", False), checked=self._is_bool("show_settings", False)),
+            pystray.MenuItem(self._t("theme"), theme_menu),
+            pystray.MenuItem(self._t("fps"), fps_menu),
+            pystray.MenuItem(self._t("audio_dev"), pystray.Menu(self._build_audio_menu)),
+            pystray.MenuItem(self._t("sync"), offset_menu),
+            pystray.MenuItem(self._t("aurora"), self._toggle_bool("show_aurora", True), checked=self._is_bool("show_aurora", True)),
+            pystray.MenuItem(self._t("eq"), self._toggle_bool("show_equalizer", True), checked=self._is_bool("show_equalizer", True)),
+            pystray.MenuItem(self._t("weather"), self._toggle_bool("show_weather", True), checked=self._is_bool("show_weather", True)),
+            pystray.MenuItem(self._t("pomo"), self._toggle_bool("show_pomodoro", False), checked=self._is_bool("show_pomodoro", False)),
+            pystray.MenuItem(self._t("translate"), self._toggle_bool("auto_translate", False), checked=self._is_bool("auto_translate", False)),
+            pystray.MenuItem(self._t("hud"), self._toggle_bool("show_hud", True), checked=self._is_bool("show_hud", True)),
+            pystray.MenuItem(self._t("nebula"), self._toggle_bool("show_nebula", True), checked=self._is_bool("show_nebula", True)),
+            pystray.MenuItem(self._t("magnetic"), self._toggle_bool("magnetic_particles", True), checked=self._is_bool("magnetic_particles", True)),
+            pystray.MenuItem(self._t("battery_saver"), self._toggle_bool("battery_saver", True), checked=self._is_bool("battery_saver", True)),
+            pystray.MenuItem(self._t("auto_eco"), self._toggle_bool("auto_eco", True), checked=self._is_bool("auto_eco", True)),
+            pystray.MenuItem(self._t("pause"), self._toggle_bool("paused_visuals", False), checked=self._is_bool("paused_visuals", False)),
+            pystray.MenuItem(self._t("multimon"), self._toggle_bool("multi_monitor", False), checked=self._is_bool("multi_monitor", False)),
+            pystray.MenuItem(self._t("startup"), self._toggle_startup, checked=lambda _item: is_startup_enabled()),
+            pystray.MenuItem(self._t("open_themes"), self._open_themes_folder),
+            pystray.MenuItem(self._t("open_logs"), self._open_log_folder),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Çıkış", self._quit_clicked),
+            pystray.MenuItem(self._update_label, self._open_release_page, visible=self._has_update),
+            pystray.MenuItem(self._t("quit"), self._quit_clicked),
         )
         self._icon = pystray.Icon("NightConstellation", _create_tray_icon(), "Night Constellation", menu)
         self._icon.run()

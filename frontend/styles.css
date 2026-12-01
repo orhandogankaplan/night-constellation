@@ -52,7 +52,9 @@ body.screensaver-mode {
   100% { transform: scale(1.22) rotate(10deg); }
 }
 
+#gl-bg-canvas,
 #bg-canvas,
+#fluid-canvas,
 #constellation-canvas {
   position: fixed;
   inset: 0;
@@ -62,8 +64,17 @@ body.screensaver-mode {
   pointer-events: none;
 }
 
+#gl-bg-canvas {
+  z-index: 1;
+}
+
 #bg-canvas {
   z-index: 1;
+  mix-blend-mode: screen;
+}
+
+#fluid-canvas {
+  z-index: 2;
   mix-blend-mode: screen;
 }
 
@@ -663,4 +674,73 @@ body.screensaver-mode .desktop-hud {
 .hud-chip:hover {
   background: rgba(255, 255, 255, 0.16);
   color: #fff;
+}
+
+body.quality-low .sub-pill,
+body.quality-low .media-pill,
+body.quality-low .hud-telemetry,
+body.quality-low .settings-panel,
+body.quality-low .hud-chip,
+body.quality-low .side-cover {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.quality-low .ambient-backdrop.visible {
+  animation: none !important;
+  filter: blur(24px) saturate(1.1) !important;
+}
+
+.sky-info-label {
+  margin-top: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  color: rgba(255, 250, 236, 0.72);
+}
+
+.settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.tab-btn {
+  flex: 1 1 auto;
+  padding: 5px 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.04);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 11px;
+  cursor: pointer;
+}
+.tab-btn.active {
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.32);
+}
+.tab-pane {
+  display: none;
+  flex-direction: column;
+  gap: 8px;
+}
+.tab-pane.active {
+  display: flex;
+}
+.privacy-note {
+  font-size: 10.5px;
+  color: rgba(255, 255, 255, 0.56);
+  margin: -3px 0 4px 20px;
+  line-height: 1.35;
+}
+.about-card {
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.9);
+  padding: 6px 0;
+}
+.about-link {
+  color: #7dd3fc;
+  font-size: 11px;
+  text-decoration: none;
+  word-break: break-all;
 }

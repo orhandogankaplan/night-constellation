@@ -1,10 +1,9 @@
 __pycache__/
 *.py[cod]
+*$py.class
 build/
 dist/
-*.spec
+*.log
 .venv/
 venv/
-.vscode/
-.idea/
-lyrics/*.lrc
+.pytest_cache/

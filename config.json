@@ -21,7 +21,7 @@
   "auto_eco": true,
   "show_settings": false,
   "multi_monitor": false,
-  "paused_visuals": false,
+  "paused_visuals": true,
   "show_media_card": true,
   "show_radial_visualizer": true,
   "edge_glow_intensity": 1.0,

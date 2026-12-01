@@ -1,0 +1,17 @@
+{
+  "name": "Buz Mavisi",
+  "author": "Night Constellation",
+  "version": "1.0.0",
+  "palette": [
+    "#0C2036",
+    "#246294",
+    "#54BAF0",
+    "#B0EAFF"
+  ],
+  "clock_style": "neon",
+  "particle_mode": "stars",
+  "glow": 1.1,
+  "bloom": true,
+  "fluid_intensity": 0.65,
+  "sky_day_mode": "dim"
+}

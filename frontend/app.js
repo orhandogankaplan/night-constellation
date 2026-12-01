@@ -9,6 +9,8 @@
   const greetingLabel = document.getElementById("greeting-label");
   const dateLabel = document.getElementById("date-label");
   const timeLabel = document.getElementById("time-label");
+  const skyInfoLabel = document.getElementById("sky-info-label");
+  const meteorInfoLabel = document.getElementById("meteor-info-label");
   const weatherBadge = document.getElementById("weather-badge");
   const pomodoroPill = document.getElementById("pomodoro-pill");
   const idleStage = document.getElementById("idle-stage");
@@ -63,6 +65,27 @@
   const setTranslate = document.getElementById("set-translate");
   const setAmber = document.getElementById("set-amber");
   const setEco = document.getElementById("set-eco");
+  const setLocale = document.getElementById("set-locale");
+  const setGlBg = document.getElementById("set-gl-bg");
+  const setFluid = document.getElementById("set-fluid");
+  const setParallax = document.getElementById("set-parallax");
+  const setDrops = document.getElementById("set-drops");
+  const setShootingStars = document.getElementById("set-shooting-stars");
+  const setFpsLimit = document.getElementById("set-fps-limit");
+  const setQuality = document.getElementById("set-quality");
+  const setBatterySaver = document.getElementById("set-battery-saver");
+  const setWeatherFx = document.getElementById("set-weather-fx");
+  const setRealSky = document.getElementById("set-real-sky");
+  const setSkyDayMode = document.getElementById("set-sky-day-mode");
+  const setAutoLoc = document.getElementById("set-auto-loc");
+  const setPrivLoc = document.getElementById("set-priv-loc");
+  const setCity = document.getElementById("set-city");
+  const setLat = document.getElementById("set-lat");
+  const setLon = document.getElementById("set-lon");
+  const setCheckUpdates = document.getElementById("set-check-updates");
+  const btnOpenLogs = document.getElementById("btn-open-logs");
+  const btnOpenThemes = document.getElementById("btn-open-themes");
+  const aboutVersionCard = document.getElementById("about-version-card");
 
   const hudBox = document.getElementById("hud-telemetry");
   const hudDot = document.getElementById("hud-beat-dot");
@@ -74,6 +97,15 @@
   const hudScope = document.getElementById("hud-scope");
   const hudCtx = hudScope ? hudScope.getContext("2d") : null;
 
+  const glBgCanvas = document.getElementById("gl-bg-canvas");
+  const bg2dCanvas = document.getElementById("bg-canvas");
+  const paletteEngine = window.NC_Palette ? new window.NC_Palette() : null;
+  const glBg = window.NC_GLBackground ? new window.NC_GLBackground(glBgCanvas) : null;
+  const fluidCanvas = document.getElementById("fluid-canvas");
+  const fluidSim = window.NC_Fluid ? new window.NC_Fluid(fluidCanvas) : null;
+  const skyEngine = window.NC_Sky ? new window.NC_Sky() : null;
+  const weatherFx = window.NC_WeatherFX ? new window.NC_WeatherFX() : null;
+  const shootingStarsEngine = window.NC_ShootingStars ? new window.NC_ShootingStars() : null;
   const renderer = new window.NightConstellationRenderer(
     document.getElementById("bg-canvas"),
     document.getElementById("constellation-canvas"),
@@ -101,7 +133,7 @@
     show_hud: true,
     show_nebula: true,
     magnetic_particles: true,
-    auto_translate: true,
+    auto_translate: false,
     auto_eco: true,
     show_settings: false,
     paused_visuals: false,
@@ -112,13 +144,34 @@
     auto_demo_when_idle: false,
     screensaver_mouse_deadzone_px: 18,
     lyrics_offset_ms: 0,
+    fps_limit: 60,
+    battery_saver: true,
+    quality: "auto",
+    gl_background: true,
+    fluid: true,
+    fluid_intensity: 0.6,
+    parallax: true,
+    parallax_strength: 1.0,
+    real_sky: true,
+    sky_time_scale: 1.0,
+    sky_debug: false,
+    sky_day_mode: "dim",
+    weather_fx: true,
+    drop_effects: true,
+    shooting_stars: true,
+    check_updates: false,
   };
 
   let screensaverMode = false;
+  let wallpaperMode = false;
   let demoMode = false;
   let demoStartPerf = performance.now();
   let lastThumbAnalyzed = "";
   let beatFlashUntil = 0;
+  let lastRenderPerf = 0;
+  let beatDecay = 0;
+  let dropDecay = 0;
+  let lastBeatTime = 0;
 
   let currentTrackSnapshot = null;
   let prevTrackSnapshot = null;
@@ -137,10 +190,13 @@
     recent_tracks: [],
     stats: { total_tracks: 0, top_artist: "-" },
     eco_sleep: false,
+    cursor: { x: 0.5, y: 0.5, vx: 0, vy: 0 },
+    location: { lat: 37.8715, lon: 32.4846 },
     lyrics: [],
   };
 
-  const THEME_ORDER = ["adaptive", "champagne", "cyber_ice", "crimson_night"];
+  let THEME_ORDER = ["adaptive", "champagne", "cyber_ice", "crimson_night"];
+  let loadedThemes = {};
 
   const DEMO_LYRICS = [
     {
@@ -261,9 +317,62 @@
     if (setNebula) setNebula.checked = Boolean(config.show_nebula ?? true);
     if (setMagnetic) setMagnetic.checked = Boolean(config.magnetic_particles ?? true);
     if (setHud) setHud.checked = Boolean(config.show_hud ?? true);
-    if (setTranslate) setTranslate.checked = Boolean(config.auto_translate ?? true);
+    if (setTranslate) setTranslate.checked = Boolean(config.auto_translate ?? false);
     if (setAmber) setAmber.checked = Boolean(config.night_amber ?? false);
     if (setEco) setEco.checked = Boolean(config.auto_eco ?? true);
+    if (setLocale) setLocale.value = config.locale || "tr-TR";
+    if (setGlBg) setGlBg.checked = Boolean(config.gl_background ?? true);
+    if (setFluid) setFluid.checked = Boolean(config.fluid ?? true);
+    if (setParallax) setParallax.checked = Boolean(config.parallax ?? true);
+    if (setDrops) setDrops.checked = Boolean(config.drop_effects ?? true);
+    if (setShootingStars) setShootingStars.checked = Boolean(config.shooting_stars ?? true);
+    if (setFpsLimit) setFpsLimit.value = String(config.fps_limit ?? 60);
+    if (setQuality) setQuality.value = config.quality || "auto";
+    if (setBatterySaver) setBatterySaver.checked = Boolean(config.battery_saver ?? true);
+    if (setWeatherFx) setWeatherFx.checked = Boolean(config.weather_fx ?? true);
+    if (setRealSky) setRealSky.checked = Boolean(config.real_sky ?? true);
+    if (setSkyDayMode) setSkyDayMode.value = config.sky_day_mode || "dim";
+    if (setAutoLoc) setAutoLoc.checked = Boolean(config.weather_auto_location ?? true);
+    if (setPrivLoc) setPrivLoc.checked = Boolean(config.weather_auto_location ?? true);
+    if (setCity && config.weather_city) setCity.value = config.weather_city;
+    if (setLat && document.activeElement !== setLat) setLat.value = String(config.weather_lat ?? 37.8715);
+    if (setLon && document.activeElement !== setLon) setLon.value = String(config.weather_lon ?? 32.4846);
+    if (setCheckUpdates) setCheckUpdates.checked = Boolean(config.check_updates ?? false);
+
+    if (window.NC_T) {
+      const t = (k) => window.NC_T(config.locale, k);
+      const mapTxt = {
+        "settings-title-text": "settings_title",
+        "tab-btn-appearance": "tab_appearance",
+        "tab-btn-performance": "tab_performance",
+        "tab-btn-location": "tab_location",
+        "tab-btn-privacy": "tab_privacy",
+        "tab-btn-about": "tab_about",
+        "lbl-language": "lbl_language",
+        "lbl-clock-style": "lbl_clock_style",
+        "lbl-clock-size": "lbl_clock_size",
+        "lbl-theme": "lbl_theme",
+        "lbl-particle-mode": "lbl_particle_mode",
+        "lbl-glow": "lbl_glow",
+        "lbl-motto": "lbl_motto",
+        "lbl-fps": "lbl_fps",
+        "lbl-quality": "lbl_quality",
+        "lbl-city": "lbl_city",
+        "lbl-lat": "lbl_lat",
+        "lbl-lon": "lbl_lon",
+        "lbl-sky-day": "lbl_sky_day",
+        "btn-open-logs": "btn_open_logs",
+        "btn-open-themes": "btn_open_themes",
+        "priv-translate-note": "priv_translate_note",
+        "priv-loc-note": "priv_loc_note",
+        "priv-update-note": "priv_update_note",
+        "priv-lyrics-note": "priv_lyrics_note",
+      };
+      for (const [id, key] of Object.entries(mapTxt)) {
+        const el = document.getElementById(id);
+        if (el) el.textContent = t(key);
+      }
+    }
   }
 
   function pushConfigUpdate(patch) {
@@ -276,10 +385,11 @@
     const now = new Date();
     const locale = config.locale || "tr-TR";
     const hr = now.getHours();
-    let autoGreeting = "İyi geceler";
-    if (hr >= 6 && hr < 12) autoGreeting = "Günaydın";
-    else if (hr >= 12 && hr < 18) autoGreeting = "İyi günler";
-    else if (hr >= 18 && hr < 23) autoGreeting = "İyi akşamlar";
+    const tt = (k, fb) => (window.NC_T ? window.NC_T(locale, k) : fb);
+    let autoGreeting = tt("greet_night", "İyi geceler");
+    if (hr >= 6 && hr < 12) autoGreeting = tt("greet_morning", "Günaydın");
+    else if (hr >= 12 && hr < 18) autoGreeting = tt("greet_day", "İyi günler");
+    else if (hr >= 18 && hr < 23) autoGreeting = tt("greet_evening", "İyi akşamlar");
 
     if (greetingLabel) {
       greetingLabel.textContent = (config.custom_motto || "").trim() || autoGreeting;
@@ -415,6 +525,61 @@
     if (setTranslate) setTranslate.addEventListener("change", (e) => pushConfigUpdate({ auto_translate: e.target.checked }));
     if (setAmber) setAmber.addEventListener("change", (e) => pushConfigUpdate({ night_amber: e.target.checked }));
     if (setEco) setEco.addEventListener("change", (e) => pushConfigUpdate({ auto_eco: e.target.checked }));
+    if (setLocale) setLocale.addEventListener("change", (e) => pushConfigUpdate({ locale: e.target.value }));
+    if (setGlBg) setGlBg.addEventListener("change", (e) => pushConfigUpdate({ gl_background: e.target.checked }));
+    if (setFluid) setFluid.addEventListener("change", (e) => pushConfigUpdate({ fluid: e.target.checked }));
+    if (setParallax) setParallax.addEventListener("change", (e) => pushConfigUpdate({ parallax: e.target.checked }));
+    if (setDrops) setDrops.addEventListener("change", (e) => pushConfigUpdate({ drop_effects: e.target.checked }));
+    if (setShootingStars) setShootingStars.addEventListener("change", (e) => pushConfigUpdate({ shooting_stars: e.target.checked }));
+    if (setFpsLimit) setFpsLimit.addEventListener("change", (e) => pushConfigUpdate({ fps_limit: Number(e.target.value) }));
+    if (setQuality) setQuality.addEventListener("change", (e) => pushConfigUpdate({ quality: e.target.value }));
+    if (setBatterySaver) setBatterySaver.addEventListener("change", (e) => pushConfigUpdate({ battery_saver: e.target.checked }));
+    if (setWeatherFx) setWeatherFx.addEventListener("change", (e) => pushConfigUpdate({ weather_fx: e.target.checked }));
+    if (setRealSky) setRealSky.addEventListener("change", (e) => pushConfigUpdate({ real_sky: e.target.checked }));
+    if (setSkyDayMode) setSkyDayMode.addEventListener("change", (e) => pushConfigUpdate({ sky_day_mode: e.target.value }));
+    if (setAutoLoc) setAutoLoc.addEventListener("change", (e) => pushConfigUpdate({ weather_auto_location: e.target.checked }));
+    if (setPrivLoc) setPrivLoc.addEventListener("change", (e) => pushConfigUpdate({ weather_auto_location: e.target.checked }));
+    if (setCheckUpdates) setCheckUpdates.addEventListener("change", (e) => pushConfigUpdate({ check_updates: e.target.checked }));
+    if (btnOpenLogs) btnOpenLogs.addEventListener("click", () => window.pywebview?.api?.open_log_folder());
+    if (btnOpenThemes) btnOpenThemes.addEventListener("click", () => window.pywebview?.api?.open_themes_folder());
+
+    if (setCity && Array.isArray(window.NC_CITIES)) {
+      setCity.textContent = "";
+      for (const c of window.NC_CITIES) {
+        const opt = document.createElement("option");
+        opt.value = c.name;
+        opt.textContent = c.name;
+        setCity.appendChild(opt);
+      }
+      setCity.addEventListener("change", (e) => {
+        const chosen = window.NC_CITIES.find((c) => c.name === e.target.value);
+        if (chosen) {
+          pushConfigUpdate({
+            weather_auto_location: false,
+            weather_city: chosen.name,
+            weather_lat: chosen.lat,
+            weather_lon: chosen.lon,
+          });
+        }
+      });
+    }
+    const pushCoords = () => {
+      const latV = parseFloat(setLat?.value);
+      const lonV = parseFloat(setLon?.value);
+      if (Number.isFinite(latV) && Number.isFinite(lonV)) {
+        pushConfigUpdate({ weather_auto_location: false, weather_lat: latV, weather_lon: lonV });
+      }
+    };
+    if (setLat) setLat.addEventListener("change", pushCoords);
+    if (setLon) setLon.addEventListener("change", pushCoords);
+
+    document.querySelectorAll("#settings-tabs .tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const tab = btn.dataset.tab;
+        document.querySelectorAll("#settings-tabs .tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        document.querySelectorAll("#settings-panel .tab-pane").forEach((p) => p.classList.toggle("active", p.dataset.pane === tab));
+      });
+    });
 
     window.addEventListener("keydown", (e) => {
       if (screensaverMode) return;
@@ -521,7 +686,8 @@
       }
       if (lastThumbAnalyzed !== media.thumbnail) {
         lastThumbAnalyzed = media.thumbnail;
-        extractDominantColor(media.thumbnail);
+        if (paletteEngine) paletteEngine.setThumbnail(media.thumbnail);
+        else extractDominantColor(media.thumbnail);
       }
       centerAlbumArt.classList.remove("hidden");
       centerAlbumFallback.classList.add("hidden");
@@ -535,7 +701,8 @@
     } else {
       if (lastThumbAnalyzed !== "") {
         lastThumbAnalyzed = "";
-        renderer.setAdaptiveColor(null);
+        if (paletteEngine) paletteEngine.setThumbnail("");
+        else renderer.setAdaptiveColor(null);
       }
       centerAlbumArt.classList.add("hidden");
       centerAlbumFallback.classList.remove("hidden");
@@ -633,11 +800,47 @@
     setTimeout(pollBackend, latestState.eco_sleep ? 400 : 45);
   }
 
+  function getEffectivePerformance() {
+    const tel = latestState?.telemetry || {};
+    const bat = tel.battery;
+    const charging = Boolean(tel.charging);
+    const onBatterySaver =
+      Boolean(config.battery_saver ?? true) &&
+      bat !== null &&
+      bat !== undefined &&
+      (!charging || bat < 20);
+
+    let fps = Number(config.fps_limit ?? 60);
+    if (onBatterySaver) {
+      fps = 30;
+    }
+
+    let q = config.quality || "auto";
+    if (onBatterySaver) {
+      q = "low";
+    } else if (q === "auto") {
+      q = fps > 0 && fps <= 30 ? "medium" : "high";
+    }
+    return { fps, quality: q };
+  }
+
   function frame(perfNow) {
-    if (latestState.eco_sleep) {
+    if (latestState.eco_sleep || config.paused_visuals) {
       requestAnimationFrame(frame);
       return;
     }
+
+    const perf = getEffectivePerformance();
+    document.body.classList.toggle("quality-low", perf.quality === "low");
+
+    if (perf.fps > 0) {
+      const minFrameMs = 1000 / perf.fps;
+      if (perfNow - lastRenderPerf < minFrameMs * 0.92) {
+        requestAnimationFrame(frame);
+        return;
+      }
+    }
+    lastRenderPerf = perfNow;
 
     const nowSec = perfNow / 1000;
     updateClock();
@@ -681,7 +884,100 @@
 
     updateMediaUI(media);
     updateHud(perfNow, audio, latestState.telemetry);
-    renderer.render(nowSec, posMs, media.playing, hasLyrics, audio, config);
+    if (wallpaperMode && latestState?.cursor) {
+      renderer.setExternalCursor(latestState.cursor.x, latestState.cursor.y);
+    }
+    const dtBeat = lastBeatTime > 0 ? Math.min(0.1, (perfNow - lastBeatTime) / 1000) : 0.016;
+    lastBeatTime = perfNow;
+    if (audio.beat) beatDecay = 1.0;
+    else beatDecay *= Math.exp(-7.5 * dtBeat);
+    const dropOn = Boolean(config.drop_effects ?? true);
+    if (dropOn && audio.drop) dropDecay = 1.0;
+    else dropDecay *= Math.exp(-3.8 * dtBeat);
+    const buildupVal = dropOn ? Number(audio.buildup || 0) : 0.0;
+
+    const useGL = Boolean((config.gl_background ?? true) && glBg && glBg.supported);
+    if (glBgCanvas) glBgCanvas.style.display = useGL ? "block" : "none";
+    if (bg2dCanvas) bg2dCanvas.style.display = useGL ? "none" : "block";
+
+    if (paletteEngine) {
+      paletteEngine.update(dtBeat, config.theme || "adaptive");
+      renderer.setAdaptiveColor(paletteEngine.getAccentRGB());
+    }
+
+    if (useGL) {
+      const base = (renderer.currentRGB || [130, 220, 255]).map((v) => v / 255);
+      const pal = paletteEngine
+        ? paletteEngine.getGLPalette()
+        : [
+            [0.02, 0.03, 0.06],
+            [base[0] * 0.45, base[1] * 0.55, base[2] * 0.75],
+            [base[0] * 0.75, base[1] * 0.85, base[2]],
+            [Math.min(1, base[0] + 0.15), Math.min(1, base[1] + 0.15), Math.min(1, base[2] + 0.15)],
+          ];
+      const cur = wallpaperMode && latestState?.cursor
+        ? latestState.cursor
+        : { x: renderer.mouseX / Math.max(1, window.innerWidth), y: renderer.mouseY / Math.max(1, window.innerHeight) };
+      glBg.render(nowSec, audio, beatDecay, pal, cur, perf.quality, buildupVal, dropDecay);
+    }
+    const useFluid = Boolean(
+      (config.fluid ?? true) &&
+      perf.quality !== "low" &&
+      fluidSim &&
+      fluidSim.supported
+    );
+    if (fluidCanvas) fluidCanvas.style.display = useFluid ? "block" : "none";
+    if (useFluid) {
+      const palFluid = paletteEngine
+        ? paletteEngine.getGLPalette()
+        : [[0.2, 0.4, 0.9], [0.4, 0.7, 1.0], [0.95, 0.78, 0.35], [0.95, 0.95, 1.0]];
+      const curFluid = wallpaperMode && latestState?.cursor
+        ? latestState.cursor
+        : { x: renderer.mouseX / Math.max(1, window.innerWidth), y: renderer.mouseY / Math.max(1, window.innerHeight), vx: 0, vy: 0 };
+      fluidSim.step(dtBeat, curFluid, Boolean(audio.beat), palFluid, config.fluid_intensity ?? 0.6, perf.quality, Boolean(dropOn && audio.drop));
+    }
+
+    if (skyEngine && (config.real_sky ?? true)) {
+      const conCanvas = document.getElementById("constellation-canvas");
+      const skyCtx = conCanvas ? conCanvas.getContext("2d") : null;
+      if (skyCtx) {
+        // Rendered inside constellation-canvas pass via renderer hook below
+      }
+    }
+    renderer.render(nowSec, posMs, media.playing, hasLyrics, audio, {
+      ...config,
+      effective_quality: perf.quality,
+      gl_active: useGL,
+      sky_engine: (config.real_sky ?? true) ? skyEngine : null,
+      sky_location: latestState?.location || { lat: 37.8715, lon: 32.4846 },
+      weather_fx_engine: (config.weather_fx ?? true) && (config.show_weather ?? true) ? weatherFx : null,
+      weather_state: latestState?.weather || null,
+      shooting_stars_engine: (config.shooting_stars ?? true) ? shootingStarsEngine : null,
+      shooting_stars_beat: Boolean(audio.beat),
+      palette_rgb: paletteEngine ? paletteEngine.getAccentRGB() : renderer.currentRGB,
+    });
+    if (skyInfoLabel) {
+      if ((config.real_sky ?? true) && skyEngine && skyEngine.infoText) {
+        skyInfoLabel.textContent = skyEngine.infoText;
+        skyInfoLabel.classList.remove("hidden");
+      } else {
+        skyInfoLabel.classList.add("hidden");
+      }
+    }
+    if (meteorInfoLabel) {
+      const sh = (config.real_sky ?? true) && (config.shooting_stars ?? true) && skyEngine ? skyEngine.activeShower : null;
+      if (sh) {
+        const loc = config.locale || "tr-TR";
+        const isEn = String(loc).toLowerCase().startsWith("en");
+        const sName = isEn ? sh.name_en : sh.name_tr;
+        const pre = window.NC_T ? window.NC_T(loc, "shower_peak_prefix") : "Bu gece";
+        const suf = window.NC_T ? window.NC_T(loc, "shower_peak_suffix") : "meteor yağmuru zirvede";
+        meteorInfoLabel.textContent = `${pre} ${sName} ${suf}`;
+        meteorInfoLabel.classList.remove("hidden");
+      } else {
+        meteorInfoLabel.classList.add("hidden");
+      }
+    }
 
     requestAnimationFrame(frame);
   }
@@ -694,7 +990,28 @@
         const initData = await window.pywebview.api.get_init_config();
         config = { ...config, ...(initData.config || {}) };
         screensaverMode = Boolean(initData.screensaver_mode);
+        wallpaperMode = Boolean(initData.wallpaper_mode);
+        renderer.setExternalCursorMode(wallpaperMode);
         if (initData.recent_tracks) recentTracks = initData.recent_tracks;
+        if (aboutVersionCard && initData.app_version) aboutVersionCard.textContent = `Night Constellation v${initData.app_version}`;
+        if (initData.themes) {
+          loadedThemes = initData.themes;
+          THEME_ORDER = ["adaptive", ...Object.keys(loadedThemes)];
+          if (paletteEngine) paletteEngine.setThemes(loadedThemes);
+          if (setTheme) {
+            setTheme.textContent = "";
+            const optAuto = document.createElement("option");
+            optAuto.value = "adaptive";
+            optAuto.textContent = "Otomatik (Albüm)";
+            setTheme.appendChild(optAuto);
+            for (const [tid, tdata] of Object.entries(loadedThemes)) {
+              const opt = document.createElement("option");
+              opt.value = tid;
+              opt.textContent = tdata.name || tid;
+              setTheme.appendChild(opt);
+            }
+          }
+        }
         if (initData.demo_mode) toggleDemo(true);
       } catch (_) {}
     } else {

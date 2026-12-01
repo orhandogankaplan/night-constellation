@@ -1,0 +1,17 @@
+{
+  "name": "Kızıl Gece",
+  "author": "Night Constellation",
+  "version": "1.0.0",
+  "palette": [
+    "#2A0E1A",
+    "#7C223E",
+    "#D64872",
+    "#FF8EAE"
+  ],
+  "clock_style": "serif",
+  "particle_mode": "stars",
+  "glow": 1.05,
+  "bloom": true,
+  "fluid_intensity": 0.6,
+  "sky_day_mode": "dim"
+}

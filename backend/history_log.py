@@ -49,7 +49,21 @@ class ListeningHistory:
                 "thumb_key": t_key,
             },
         )
+        dropped = entries[self.max_entries :]
         entries = entries[: self.max_entries]
+        kept_keys = {
+            e.get("thumb_key") or (self._thumb_key(e.get("track_id", "")) if e.get("track_id") else "")
+            for e in entries
+        }
+        for d_entry in dropped:
+            d_key = d_entry.get("thumb_key") or (
+                self._thumb_key(d_entry.get("track_id", "")) if d_entry.get("track_id") else ""
+            )
+            if d_key and d_key not in kept_keys:
+                try:
+                    (self.thumb_dir / f"{d_key}.txt").unlink(missing_ok=True)
+                except Exception:
+                    pass
         try:
             self.path.write_text(json.dumps(entries, indent=2, ensure_ascii=False), encoding="utf-8")
         except Exception:
